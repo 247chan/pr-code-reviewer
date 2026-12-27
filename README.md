@@ -2,6 +2,8 @@
 
 AI-powered GitHub pull request reviewer. Enter a repository and a PR number, and the app fetches the diff from GitHub, sends it to Google Gemini, and shows structured feedback grouped into bugs, style violations, security issues, and optimizations.
 
+![PR review screenshot](docs/screenshot.png)
+
 ## Features
 
 - Fetches live PR diffs through the GitHub REST API (Octokit)
