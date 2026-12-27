@@ -13,6 +13,8 @@ app.use(express.json());
 const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+const reviewCache = new Map();
+
 async function generateContent(model, params, retries = 5, delay = 1500) {
   for (let i = 0; i < retries; i++) {
     try {
@@ -45,6 +47,22 @@ app.post("/api/review", async (req, res) => {
       return res.status(400).json({ error: "Missing required fields: owner, repo, pullNumber" });
     }
 
+    const { data: prMeta } = await octokit.pulls.get({
+      owner, 
+      repo, 
+      pull_number : Number(pullNumber),
+    });
+
+    const sha = prMeta.head.sha;
+    const cacheKey = `${owner}/${repo}/${pullNumber}/${sha}`;
+
+    if(reviewCache.has(cacheKey)){
+      console.log(`[CACHE] Hit for ${cacheKey}!`);
+      return res.json({ feedback: reviewCache.get(cacheKey).data, cached: true });
+    }
+
+    console.log(`[CACHE] Miss for ${cacheKey} ... calling Gemini`);
+
     const { data: diff } = await octokit.pulls.get({
       owner,
       repo,
@@ -72,6 +90,8 @@ app.post("/api/review", async (req, res) => {
     });
 
     const structuredFeedback = JSON.parse(result.text);
+
+    reviewCache.set(cacheKey, { data: structuredFeedback, cachedAt: Date.now() }); // cachedAt just in case I want to add expiration later
 
     res.json({ feedback: structuredFeedback });
   } catch (err) {
